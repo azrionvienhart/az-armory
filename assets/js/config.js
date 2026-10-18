@@ -47,12 +47,16 @@ window.AZ = {
           perks: ['Desktop app with its own window', '3D aim trainer', 'Progress saved on your PC']
         },
         mobile: {
-          label: 'Mobile', short: 'Android + iPhone', system: 'Android & iPhone', status: 'live', version: '1.0',
-          size: '1.6 MB', format: 'web app',
-          // the web app lives on the Cloudflare worker at /m/ and opens only after the password + Discord check
-          download: true, opens: true,
+          label: 'Mobile', short: 'Android + iPhone', system: 'Android app · iPhone web app', status: 'live', version: '1.0',
+          format: 'APK + web app',
+          download: true,
           videoId: '',
-          perks: ['Android & iPhone: add it to your Home Screen', 'Built for touch, with Rivals mobile sensitivity', 'Works offline after the first open']
+          perks: ['Android: landscape, full-screen app (APK)', 'iPhone: web app on your Home Screen', 'Rivals mobile sensitivity, works offline'],
+          // two downloads inside Mobile; both open only after the password + Discord check (worker products below)
+          options: {
+            apk: { label: 'Android', sub: 'APK app', system: 'Android 7.0+ · landscape, full screen', size: '1.9 MB', format: 'apk', product: 'azware-android' },
+            ios: { label: 'iPhone', sub: 'Web app', system: 'iPhone · add to Home Screen', size: '1.6 MB', format: 'web app', product: 'azware-mobile', opens: true }
+          }
         }
       }
     },    opticore: {

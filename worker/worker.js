@@ -10,7 +10,9 @@ const PRODUCTS = {
   // sset = a file in worker/files/ (private: only handed out after the password + Discord checks)
   'azware-pc': { page: 'azware.html', asset: '/Azware-v1.0-Windows.zip' },
   // web app (Android + iPhone): unlocking sets a 1-year cookie and opens <worker>/m/, served from worker/files/m/
-  'azware-mobile': { page: 'azware.html', app: '/m/' }
+  'azware-mobile': { page: 'azware.html', app: '/m/' },
+  // Android app (landscape, full screen), a private file like the PC zip
+  'azware-android': { page: 'azware.html', asset: '/Azware-Mobile-v1.0.apk', type: 'application/vnd.android.package-archive' }
 };
 const APP_COOKIE = 'azm', APP_DAYS = 365;
 const cookie = (req, name) => (req.headers.get('Cookie') || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === name)?.slice(1).join('=') || '';
@@ -107,6 +109,7 @@ export default {
       if (!r.ok) return new Response('File not found.', { status: 404 });
       const h = new Headers(r.headers);
       h.set('Content-Disposition', `attachment; filename="${prod.asset.split('/').pop()}"`);
+      if (prod.type) h.set('Content-Type', prod.type);   // phones need the APK type to offer Install
       h.set('Cache-Control', 'no-store');
       return new Response(r.body, { status: 200, headers: h });
     }
@@ -117,7 +120,7 @@ export default {
       const ok = await verify(env, cookie(req, APP_COOKIE));
       if (!ok || ok.p !== 'azware-mobile') {
         if (req.mode === 'navigate' || (req.headers.get('Accept') || '').includes('text/html'))
-          return Response.redirect(`${env.SITE_URL.replace(/\/$/, '')}/azware.html?plat=mobile#get`, 302);
+          return Response.redirect(`${env.SITE_URL.replace(/\/$/, '')}/azware.html?plat=mobile&opt=ios#get`, 302);
         return new Response('Locked. Unlock Azware Mobile on the site first.', { status: 403 });
       }
       const path = url.pathname === '/m/' ? '/m/index.html' : url.pathname;

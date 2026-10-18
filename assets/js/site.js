@@ -517,15 +517,31 @@
     pc: '<svg viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/></svg>',
     mobile: '<svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10.5 18h3"/></svg>'
   };
+  const usedQ = new Set(), urlOnce = n => { if (usedQ.has(n + location.search)) return null; usedQ.add(n + location.search); return new URLSearchParams(location.search).get(n); };
   const platsOf = key => (AZ.products[key] || {}).platforms || null;
   function getPlat(key) {
     const P = platsOf(key); if (!P) return null;
     let v = null; try {
-      const qp = new URLSearchParams(location.search).get('plat');   // ?plat=mobile (sent back from the locked web app) preselects it
+      const qp = urlOnce('plat');   // ?plat=mobile (sent back from the locked web app) preselects it, once
       if (qp && P[qp]) sessionStorage.setItem('az.plat.' + key, qp);
       v = sessionStorage.getItem('az.plat.' + key);
     } catch {}
     return P[v] ? v : Object.keys(P)[0];
+  }
+  function getOpt(key, plat, item) {
+    const O = item && item.options; if (!O) return null;
+    let v = null; try {
+      const qo = urlOnce('opt');
+      if (qo && O[qo]) sessionStorage.setItem('az.opt.' + key + '.' + plat, qo);
+      v = sessionStorage.getItem('az.opt.' + key + '.' + plat);
+    } catch {}
+    if (O[v]) return v;
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return ios && O.ios ? 'ios' : (O.apk ? 'apk' : Object.keys(O)[0]);
+  }
+  function setOpt(key, plat, v) {
+    try { sessionStorage.setItem('az.opt.' + key + '.' + plat, v); } catch {}
+    sfx('toggle'); platHooks.forEach(fn => fn());
   }
   function setPlat(key, v) {
     if (getPlat(key) === v) return;
@@ -596,7 +612,21 @@
     ringFg.style.strokeDasharray = C;
     if (!worker) $$('.gs', g).forEach(e => e.remove()); // "Verified" only once the Discord worker is live
     const P = platsOf(key), pick = $('[data-gplat]', g);
-    const cur = () => { const k = P ? getPlat(key) : null; return { k, item: P ? P[k] : prod, label: P ? P[k].label : '' }; };
+    const cur = () => {
+      const k = P ? getPlat(key) : null, base = P ? P[k] : prod, o = getOpt(key, k, base);
+      const item = o ? { ...base, ...base.options[o] } : base;   // Mobile: Android APK or iPhone web app
+      return { k, o, item, label: o ? item.label : (P ? P[k].label : '') };
+    };
+    const optBox = $('[data-gopt]', g);
+    const drawOpt = () => {
+      if (!optBox) return;
+      const k = P ? getPlat(key) : null, base = P ? P[k] : prod, O = base.options;
+      if (!O) { optBox.innerHTML = ''; return; }
+      const o = getOpt(key, k, base);
+      optBox.innerHTML = Object.entries(O).map(([ok, v]) => `<button type="button" role="radio" aria-checked="${ok === o}" class="${ok === o ? 'on' : ''}" data-o="${ok}">
+        <span><b>${esc(v.label)}</b><small>${esc(v.sub || '')}</small></span></button>`).join('');
+      $$('button', optBox).forEach(b => b.addEventListener('click', () => setOpt(key, k, b.dataset.o)));
+    };
     const drawPick = () => {
       if (!pick) return;
       if (!P) { pick.remove(); return; }
@@ -606,7 +636,7 @@
       $$('button', pick).forEach(b => b.addEventListener('click', () => setPlat(key, b.dataset.k)));
     };
     const render = () => {
-      drawPick();
+      drawPick(); drawOpt();
       const { item, label } = cur(), dl = item.download, nm = label ? `${prod.name} ${label}` : prod.name;
       const n = steps(), left = T - n;
       ringFg.style.strokeDashoffset = C * (1 - n / T);
@@ -678,7 +708,8 @@
     btn.addEventListener('click', () => {
       if (btn.disabled) return;
       const { k, item } = cur(); if (!item.download) return;
-      if (worker) { location.href = `${worker}/auth?p=${encodeURIComponent(k ? key + '-' + k : key)}&k=${encodeURIComponent(PW)}`; return; }
+      const prodId = item.product || (k ? key + '-' + k : key);
+      if (worker) { location.href = `${worker}/auth?p=${encodeURIComponent(prodId)}&k=${encodeURIComponent(PW)}`; return; }
       unlock(() => location.href = item.download);
     });
 
