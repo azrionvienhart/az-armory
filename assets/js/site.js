@@ -16,7 +16,8 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   };
-  if (hasG) document.documentElement.classList.add('js');
+  const motion = hasG && !!window.ScrollTrigger && !reduce; // no GSAP or reduced motion: everything is simply there
+  if (motion) document.documentElement.classList.add('js'); // hides .reveal until it scrolls in
   if (hasG && window.ScrollTrigger) gsap.registerPlugin(ScrollTrigger);
   function sfx(n) { window.AZSound && AZSound.play(n); }
 
@@ -49,7 +50,7 @@
     let mx = innerWidth / 2, my = innerHeight / 2, cx = mx, cy = my;
     addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; if (!document.body.classList.contains('cursor-on')) { cx = mx; cy = my; document.body.classList.add('cursor-on'); } dot.style.transform = `translate(${mx}px,${my}px) translate(-50%,-50%)`; }, { passive: true });
     (function loop() { cx += (mx - cx) * .18; cy += (my - cy) * .18; cur.style.transform = `translate(${cx}px,${cy}px) translate(-50%,-50%)`; requestAnimationFrame(loop); })();
-    document.addEventListener('pointerover', e => cur.classList.toggle('hover', !!e.target.closest('a,button,[data-tilt],.facade')));
+    document.addEventListener('pointerover', e => cur.classList.toggle('hover', !!e.target.closest('a,button,.prod,.facade')));
     document.documentElement.addEventListener('mouseleave', () => document.body.classList.remove('cursor-on'));
   }
 
@@ -64,7 +65,7 @@
   function isPageLink(a) {
     if (!a.matches('a[href]') || a.target === '_blank' || a.hasAttribute('download')) return false;
     const u = new URL(a.href, location.href);
-    return u.origin === location.origin && u.pathname !== location.pathname && /\.html$|\/$/.test(u.pathname) && !u.pathname.includes('/app/');
+    return u.origin === location.origin && plain(u.pathname) !== shown && /\.html$|\/$/.test(u.pathname) && !u.pathname.includes('/app/');
   }
   const wipe = document.createElement('div'); wipe.className = 'pagewipe';
   wipe.innerHTML = '<img src="assets/img/azarmory-logo.svg" alt="">'; document.body.append(wipe);
@@ -72,13 +73,34 @@
   setTimeout(() => wipe.classList.add('out'), 80);
   addEventListener('pageshow', e => { if (e.persisted) { wipe.classList.remove('in'); wipe.classList.add('out'); } });
 
-  let navBusy = false;
-  async function go(url, push) {
-    if (navBusy) return; navBusy = true;
+  /* each history entry remembers how far down it was, so Back returns to the same spot */
+  const plain = p => p.replace(/index\.html$/, ''), spots = {};
+  let shown = plain(location.pathname), key = history.state?.key || 'k' + Date.now(), navId = 0, loading = false, settled = true;
+  history.replaceState({ az: 1, key }, '', location.href);
+  addEventListener('load', () => { history.scrollRestoration = 'manual'; });
+  addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; }); // a real reload still keeps its place
+
+  function toY(y, smooth) {
+    if (smooth && !reduce) lenis ? lenis.scrollTo(y, { duration: 1.2 }) : scrollTo({ top: y, behavior: 'smooth' });
+    else lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y);
+  }
+  function toEl(el, smooth) {
+    toY(Math.max(0, el.getBoundingClientRect().top + scrollY - 70), smooth);
+    if (!el.matches('a,button,input')) el.tabIndex = -1;
+    el.focus({ preventScroll: true }); // keyboard and screen reader users continue from here
+  }
+  const target = hash => { try { return hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null; } catch { return null; } };
+
+  async function go(url, back) {
+    if (loading && !back) return;
+    const id = ++navId;
+    if (settled) spots[key] = scrollY;
+    loading = true;
     sfx('page');
     wipe.classList.remove('out'); wipe.classList.add('in');
     try {
-      const [html] = await Promise.all([fetch(url).then(r => { if (!r.ok) throw 0; return r.text(); }), new Promise(r => setTimeout(r, 430))]);
+      const [html] = await Promise.all([fetch(url).then(r => { if (!r.ok) throw 0; return r.text(); }), new Promise(r => setTimeout(r, reduce ? 0 : 430))]);
+      if (id !== navId) return; // a newer Back / Forward took over
       const doc = new DOMParser().parseFromString(html, 'text/html');
       teardown();
       [...document.body.children].forEach(el => { if (!el.matches(PERSIST)) el.remove(); });
@@ -86,34 +108,55 @@
       [...doc.body.children].forEach(el => { if (!el.matches(PERSIST) && el.id !== 'boot') document.body.insertBefore(document.adoptNode(el), anchor); });
       document.title = doc.title;
       ['meta[name="description"]', 'link[rel="icon"]', 'meta[property="og:url"]'].forEach(s => { const a = $(s), b = $(s, doc); if (a && b) a.replaceWith(b.cloneNode()); });
-      if (push) history.pushState({ az: 1 }, '', url);
-      const hash = new URL(url, location.href).hash;
-      lenis ? lenis.scrollTo(0, { immediate: true, force: true }) : 0; scrollTo(0, 0);
+      if (back) key = back.key; else { key = 'k' + Date.now(); history.pushState({ az: 1, key }, '', url); }
+      settled = false;
+      const u = new URL(url, location.href);
+      shown = plain(u.pathname);
+      document.documentElement.classList.remove('menu-open');
+      toY(0);
       initPage(); startPage();
-      // jump to #section only after pinned sections have been measured, then open the shutter
-      const reveal = () => { onProg(); wipe.classList.remove('in'); wipe.classList.add('out'); };
-      if (hash && $(hash)) setTimeout(() => {
-        window.ScrollTrigger && ScrollTrigger.refresh();
-        const t = $(hash); if (t) { const y = t.getBoundingClientRect().top + scrollY - 70; lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y); }
-        setTimeout(reveal, 30);
-      }, 450);
-      else setTimeout(reveal, 60);
-    } catch { location.href = url; return; }
-    finally { navBusy = false; }
+      const main = $('main'); if (main) { main.tabIndex = -1; main.focus({ preventScroll: true }); }
+      settle(() => { wipe.classList.remove('in'); wipe.classList.add('out'); }, back ? spots[key] : 0, back ? '' : u.hash);
+    } catch { if (id === navId) location.href = url; }
+    finally { if (id === navId) loading = false; }
   }
+  // go to #section or the remembered spot only after pinned sections have been measured, then run `then`
+  function settle(then, y, hash) {
+    const el = target(hash || ''), id = navId, done = () => { if (id !== navId) return; settled = true; onProg(); then(); };
+    if (!el && !y) { setTimeout(done, 60); return; }
+    setTimeout(() => {
+      if (id !== navId) return;
+      window.ScrollTrigger && ScrollTrigger.refresh();
+      el ? toEl(el) : toY(y);
+      setTimeout(done, 30);
+    }, 450);
+  }
+  /* one click handler for every link: same page = scroll, other page = swap */
   document.addEventListener('click', e => {
-    const a = e.target.closest('a'); if (!a || !isPageLink(a) || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    e.preventDefault(); go(a.href, true);
+    const a = e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.button || a.target === '_blank' || a.hasAttribute('download')) return;
+    if (a.dataset.plat) choose(a.dataset.pk, a.dataset.plat, a.dataset.opt); // "Get" and version links preselect that version
+    const u = new URL(a.href, location.href);
+    if (u.origin === location.origin && plain(u.pathname) === shown) {
+      const el = target(u.hash); if (u.hash.length > 1 && !el) return;
+      e.preventDefault(); closeMenus();
+      el ? toEl(el, true) : toY(0, true);
+    } else if (isPageLink(a)) { e.preventDefault(); closeMenus(); go(a.href); }
   });
-  history.replaceState({ az: 1 }, '', location.href);
-  addEventListener('popstate', e => { if (e.state && e.state.az) go(location.href, false); });
+  addEventListener('popstate', e => {
+    if (!e.state || !e.state.az) return;
+    if (!loading && plain(location.pathname) === shown) { spots[key] = scrollY; key = e.state.key; toY(spots[key] || 0); return; }
+    go(location.href, { key: e.state.key }); // starts over if another switch is still loading
+  });
 
   /* ---------- per-page lifecycle ---------- */
-  let ctl = null;
+  let ctl = null, setStore = () => false, closeMenus = () => {}, walkMM = null;
   const live = () => ctl && !ctl.signal.aborted;
   const on = (t, type, fn, o = {}) => t.addEventListener(type, fn, { ...o, signal: ctl.signal });
   function teardown() {
     ctl && ctl.abort();
+    setStore = () => false; closeMenus = () => {};
+    walkMM?.revert(); walkMM = null;
     if (hasG) {
       window.ScrollTrigger && ScrollTrigger.getAll().forEach(t => t.kill(true));
       gsap.globalTimeline.getChildren(true, true, true).forEach(t => t.kill());
@@ -125,24 +168,28 @@
      ========================================================= */
   function initPage() {
     ctl = new AbortController();
-    const sig = ctl.signal;
+    pillBox = new ResizeObserver(es => es.forEach(e => glide(e.target))); // fonts, rotation, or a picker that was hidden
+    const box = pillBox; ctl.signal.addEventListener('abort', () => box.disconnect());
 
     renderCatalog(); renderBoard(); bindStatus(); storeMenu();
     $$('[data-link]').forEach(a => { const u = AZ.links[a.dataset.link]; if (u) { a.href = u; a.target = '_blank'; a.rel = 'noopener'; } });
     $$('[data-year]').forEach(e => e.textContent = new Date().getFullYear());
 
-    $$('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
-      const id = a.getAttribute('href'); if (id.length < 2) return;
-      const t = $(id); if (!t) return; e.preventDefault();
-      $('.nav')?.classList.remove('open');
-      lenis ? lenis.scrollTo(t, { offset: -70, duration: 1.4 }) : t.scrollIntoView({ behavior: 'smooth' });
-    }));
-
     /* nav */
     const nav = $('.nav');
     const onScroll = () => nav && nav.classList.toggle('scrolled', scrollY > 30);
     on(window, 'scroll', onScroll, { passive: true }); onScroll();
-    $('.burger')?.addEventListener('click', () => { const was = nav.classList.contains('store-open'); nav.classList.remove('store-open'); if (was) { sfx('close'); return; } sfx(nav.classList.toggle('open') ? 'open' : 'close'); });
+    const burger = $('.burger');
+    const menu = open => { // phone / tablet menu
+      if (!burger || open === nav.classList.contains('open')) return;
+      nav.classList.toggle('open', open); document.documentElement.classList.toggle('menu-open', open);
+      burger.setAttribute('aria-expanded', open); burger.setAttribute('aria-label', open ? 'Close menu' : 'Menu');
+    };
+    burger?.setAttribute('aria-expanded', 'false');
+    burger?.addEventListener('click', () => { const open = !nav.classList.contains('open'); if (!open) setStore(false); menu(open); sfx(open ? 'open' : 'close'); });
+    on(document, 'keydown', e => { if (e.key === 'Escape' && !setStore(false) && nav?.classList.contains('open')) { menu(false); burger.focus(); sfx('close'); } });
+    on(matchMedia('(min-width:821px)'), 'change', () => { setStore(false); menu(false); });
+    closeMenus = () => { setStore(false); menu(false); };
     if (window.AZSound && nav) {
       const sb = document.createElement('button');
       sb.className = 'snd'; sb.type = 'button';
@@ -153,16 +200,11 @@
       $('.nav .wrap').insertBefore(sb, $('.burger'));
     }
 
-    /* tilt + spotlight */
-    if (fine) $$('[data-tilt]').forEach(el => {
-      const m = +el.dataset.tilt || 8;
-      el.addEventListener('pointermove', e => {
-        const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-        el.style.setProperty('--mx', px * 100 + '%'); el.style.setProperty('--my', py * 100 + '%');
-        el.style.transform = `perspective(1200px) rotateY(${(px - .5) * m}deg) rotateX(${(.5 - py) * m}deg)`;
-      });
-      el.addEventListener('pointerleave', () => { el.style.transition = 'transform .9s cubic-bezier(.16,1,.3,1)'; el.style.transform = ''; setTimeout(() => el.style.transition = '', 900); });
-    });
+    /* product cards: a soft light follows the pointer (the card and its buttons stay still) */
+    if (fine) $$('.prod').forEach(el => el.addEventListener('pointermove', e => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', e.clientX - r.left + 'px'); el.style.setProperty('--my', e.clientY - r.top + 'px');
+    }));
 
     /* Discord live member count */
     const memberEls = $$('[data-discord-members]');
@@ -253,8 +295,7 @@
   function renderCatalog() {
     const box = $('[data-catalog]'); if (!box) return;
     const all = list();
-    const card = p => `<article class="prod ${p.status === 'soon' ? 'soon' : ''}" data-tilt="5" data-status="${esc(p.status)}">
-      ${p.status === 'soon' ? '<div class="stripes"></div>' : ''}
+    const card = p => `<article class="prod ${p.status === 'soon' ? 'soon' : ''}" data-status="${esc(p.status)}">
       <div class="art">${p.art ? `<img src="${esc(p.art)}" alt="">` : ''}</div><div class="spot"></div>
       <div class="head"><img class="ic" src="${esc(p.icon)}" alt="">${tag(p)}</div>
       <span class="mono" style="color:${p.status === 'soon' ? 'var(--gold)' : 'var(--red)'}">${esc(p.category)}</span>
@@ -301,7 +342,7 @@
           if (!p.platforms) return `<a class="sp-item ${p.page === here ? 'cur' : ''}" href="${esc(p.page)}">${inner}</a>`;
           // products with versions: hovering reveals one option per version (PC / Mobile)
           const vers = Object.entries(p.platforms).map(([k, v]) => {
-            const live = v.status !== 'soon' && v.download;
+            const live = isLive(v);
             return `<a class="sp-ver ${live ? '' : 'soon'}" href="${esc(p.page)}#versions" data-pk="${esc(p.id)}" data-plat="${esc(k)}">
               ${ICON[k] || ''}<span><b>${esc(v.label)}</b><small>${esc(v.short || v.system || '')}</small></span><em>${live ? 'Live' : 'Soon'}</em></a>`;
           }).join('');
@@ -309,30 +350,27 @@
         }).join('')}</div>
       </div></div>`;
     nav.append(panel);
-    let t;
-    const set = open => {
-      if (open === nav.classList.contains('store-open')) return;
+    let t, byHover = false;
+    const isOpen = () => nav.classList.contains('store-open');
+    const set = setStore = open => { // returns true when it really changed something
+      clearTimeout(t);
+      if (open === isOpen()) return false;
       nav.classList.toggle('store-open', open); btn.setAttribute('aria-expanded', open); sfx(open ? 'open' : 'close');
-      if (open && hasG) gsap.fromTo($$('.sp-feature, .sp-item', panel), { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: .5, stagger: .05, ease: 'expo.out' });
+      if (open && motion) gsap.fromTo($$('.sp-feature, .sp-item', panel), { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: .5, stagger: .05, ease: 'expo.out' });
+      return true;
     };
-    btn.addEventListener('click', e => { e.stopPropagation(); set(!nav.classList.contains('store-open')); });
+    // hovering already opened it: the first click after that must not close it again
+    btn.addEventListener('click', () => { if (isOpen() && byHover) { byHover = false; return; } byHover = false; set(!isOpen()); });
+    btn.addEventListener('keydown', e => { if (isOpen() && (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey))) { e.preventDefault(); $('a', panel).focus(); } });
     if (fine) {
       [btn, panel].forEach(el => {
-        el.addEventListener('pointerenter', () => { clearTimeout(t); t = setTimeout(() => set(true), 120); });
+        el.addEventListener('pointerenter', () => { clearTimeout(t); t = setTimeout(() => { if (set(true)) byHover = true; }, 120); });
         el.addEventListener('pointerleave', () => { clearTimeout(t); t = setTimeout(() => set(false), 260); });
       });
     }
     on(document, 'click', e => { if (!e.target.closest('.store-panel, .store-btn')) set(false); });
-    on(document, 'keydown', e => { if (e.key === 'Escape') set(false); });
-    panel.addEventListener('click', e => {
-      const v = e.target.closest('[data-plat]'); // version option: preselect it on the product page
-      if (v) {
-        try { sessionStorage.setItem('az.plat.' + v.dataset.pk, v.dataset.plat); } catch {} platHooks.forEach(fn => fn());
-        const t = $('#versions');
-        if (t && new URL(v.href).pathname === location.pathname) { e.preventDefault(); nav.classList.remove('store-open', 'open'); lenis ? lenis.scrollTo(t, { offset: -70, duration: 1.2 }) : t.scrollIntoView({ behavior: 'smooth' }); return; }
-      }
-      if (e.target.closest('a')) { nav.classList.remove('store-open', 'open'); }
-    });
+    on(document, 'focusin', e => { if (isOpen() && e.target !== document.body && !e.target.closest('.store-panel, .store-btn')) set(false); });
+    panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); set(false); btn.focus(); } });
   }
 
   /* ---------- counters ---------- */
@@ -367,7 +405,7 @@
      Intro + scroll choreography (GSAP)
      ========================================================= */
   function startPage() {
-    if (!hasG) { $$('[data-count]').forEach(el => countUp(el, +el.dataset.count)); return; }
+    if (!motion) { $$('[data-count]').forEach(el => { el.dataset.done = 1; countUp(el, +el.dataset.count); }); walkthrough(); return; }
     const ST = window.ScrollTrigger;
 
     // hero entrance
@@ -378,7 +416,7 @@
     if ($('.pcard3d, .stage-sigil')) tl.from('.pcard3d, .stage-sigil > *', { y: 80, opacity: 0, rotateX: -18, duration: 1.6, stagger: .14 }, '-=1.2');
 
     // floating hero cards (never stop)
-    if (!reduce) {
+    {
       if ($('.pcard3d')) {
         gsap.to('.pcard3d.a', { y: -18, rotate: -1.5, duration: 4.2, ease: 'sine.inOut', yoyo: true, repeat: -1 });
         gsap.to('.pcard3d.b', { y: 16, rotate: 1.8, duration: 5, ease: 'sine.inOut', yoyo: true, repeat: -1 });
@@ -412,8 +450,6 @@
         if ($('.stage-sigil')) gsap.to('.stage-sigil', { rotateY: dx * 14, rotateX: -dy * 14, duration: 1.4, ease: 'power3.out' });
       });
     }
-    if (!ST) return;
-
     // hero parallax out
     if (!LITE && $('.hero .stage, .p-hero .stage-sigil')) gsap.to('.hero .stage, .p-hero .stage-sigil', { yPercent: 18, ease: 'none', scrollTrigger: { trigger: '.hero, .p-hero', start: 'top top', end: 'bottom top', scrub: true } });
 
@@ -423,9 +459,9 @@
       gsap.from(w, { yPercent: 110, duration: 1.2, ease: 'expo.out', stagger: .045, scrollTrigger: { trigger: h, start: 'top 88%', once: true } });
     });
     $$('.reveal').forEach(el => gsap.to(el, { opacity: 1, y: 0, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top 90%', once: true } }));
-    if ($('.prod, .feat, .soc, .inst, .qa, .gstep')) ST.batch('.prod, .feat, .soc, .inst, .qa, .gstep', {
+    if ($('.prod, .feat, .soc, .inst, .qa, .gstep, .drill, .flow li')) ST.batch('.prod, .feat, .soc, .inst, .qa, .gstep, .drill, .flow li', {
       start: 'top 92%', once: true,
-      onEnter: b => gsap.fromTo(b, { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: 'expo.out', stagger: .1, overwrite: true, clearProps: 'transform' })
+      onEnter: b => gsap.fromTo(b, { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: 'expo.out', stagger: .1, overwrite: true, clearProps: 'transform,opacity' })
     });
     $$('[data-count]').forEach(el => ST.create({ trigger: el, start: 'top 95%', once: true, onEnter: () => { el.dataset.done = 1; countUp(el, +el.dataset.count); } }));
     $$('.video, .device, .teaser').forEach(v => gsap.from(v, { scale: .86, opacity: 0, y: 80, duration: 1.4, ease: 'expo.out', scrollTrigger: { trigger: v, start: 'top 88%', once: true } }));
@@ -436,35 +472,55 @@
     setTimeout(() => live() && ST.refresh(), 400);
   }
 
-  /* ---------- pinned walkthrough (product pages) ---------- */
+  /* ---------- walkthrough (product pages) ----------
+     Desktop: pinned, the scroll drives it. Phone, tablet and reduced motion: four tabs the visitor
+     moves through at their own speed. Switches by itself when a tablet is turned. */
   function walkthrough() {
     const walk = $('.walk'); if (!walk) return;
-    const steps = $$('.step', walk), scenes = $$('.scene', walk), bars = $$('.prog i b', walk), N = steps.length;
-    const mobile = innerWidth <= 900;
-    const tl = gsap.timeline({ defaults: { ease: 'power2.inOut' } });
-    const setCur = i => { steps.forEach((s, k) => s.classList.toggle('cur', k === i)); };
-    for (let i = 0; i < N; i++) {
-      tl.addLabel('s' + i);
-      if (i > 0) {
-        tl.to(steps[i - 1], { opacity: 0, y: -40, duration: .4 }, 's' + i)
-          .fromTo(steps[i], { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: .4 }, 's' + i + '+=.15')
-          .to(scenes[i - 1], { opacity: 0, scale: .96, filter: BLUR, duration: .4 }, 's' + i)
-          .fromTo(scenes[i], { opacity: 0, scale: 1.04, filter: BLUR }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: .45 }, 's' + i + '+=.15')
-          .call(() => setCur(i), null, 's' + i + '+=.2');
+    const steps = $$('.step', walk), scenes = $$('.scene', walk), bars = $$('.prog i b', walk), N = steps.length, bar = $('.walk-tabs', walk);
+    const names = steps.map(s => $('.num', s).textContent.split('/').pop().trim());
+    const setCur = i => [steps, scenes].forEach(l => l.forEach((s, k) => s.classList.toggle('cur', k === i)));
+    steps.forEach((s, i) => { s.id = 'step-' + i; });
+
+    const tabbed = () => {
+      const fx = []; let cur = -1;
+      walk.classList.add('tabs');
+      const show = i => {
+        if (cur === i) return;
+        if (cur > -1) sfx('toggle');
+        cur = i; setCur(i);
+        picker(bar, 'tab', names.map((n, k) => [k + '', esc(n)]), i + '', k => show(+k));
+        $$('button', bar).forEach((b, k) => b.setAttribute('aria-controls', 'step-' + k));
+        if (hasG) { // each scene plays when it is opened, then holds its last frame
+          fx.forEach(t => t.pause());
+          if (!fx[i]) { fx[i] = gsap.timeline({ paused: true }).addLabel('s', .15); sceneFx[i] && sceneFx[i](fx[i], scenes[i], 's'); fx[i].timeScale(.6); }
+          reduce ? fx[i].progress(1) : fx[i].restart();
+        } else { const t = $('.typed', scenes[i]); if (t) t.textContent = t.dataset.text; }
+      };
+      show(0);
+      return () => { fx.forEach(t => t.revert()); walk.classList.remove('tabs'); };
+    };
+    const pinned = () => {
+      const tl = gsap.timeline({ defaults: { ease: 'power2.inOut' } });
+      for (let i = 0; i < N; i++) {
+        tl.addLabel('s' + i);
+        if (i > 0) {
+          tl.to(steps[i - 1], { opacity: 0, y: -40, duration: .4 }, 's' + i)
+            .fromTo(steps[i], { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: .4 }, 's' + i + '+=.15')
+            .to(scenes[i - 1], { opacity: 0, scale: .96, filter: BLUR, duration: .4 }, 's' + i)
+            .fromTo(scenes[i], { opacity: 0, scale: 1.04, filter: BLUR }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: .45 }, 's' + i + '+=.15');
+        }
+        tl.fromTo(bars[i], { scaleX: 0 }, { scaleX: 1, duration: 1, ease: 'none' }, 's' + i + (i ? '+=.4' : ''));
+        const fx = sceneFx[i]; if (fx) fx(tl, scenes[i], 's' + i + (i ? '+=.5' : '+=.05'));
       }
-      tl.fromTo(bars[i], { scaleX: 0 }, { scaleX: 1, duration: 1, ease: 'none' }, 's' + i + (i ? '+=.4' : ''));
-      const fx = sceneFx[i]; if (fx) fx(tl, scenes[i], 's' + i + (i ? '+=.5' : '+=.05'));
-    }
-    setCur(0);
-    if (mobile || !window.ScrollTrigger) {
-      walk.classList.add('mobile');
-      tl.eventCallback('onComplete', () => { gsap.delayedCall(1.4, () => { gsap.set(steps.slice(1), { opacity: 0 }); gsap.set(scenes.slice(1), { opacity: 0 }); gsap.set(scenes[0], { opacity: 1, scale: 1, filter: 'none' }); gsap.set(steps[0], { opacity: 1, y: 0 }); tl.restart(); setCur(0); }); });
-      tl.timeScale(.55).pause();
-      ScrollTrigger?.create({ trigger: walk, start: 'top 70%', once: true, onEnter: () => tl.play() });
-    } else {
+      setCur(0);
       ScrollTrigger.create({ trigger: walk, start: 'top top', end: '+=' + N * 90 + '%', pin: '.walk-grid', scrub: .8, animation: tl,
         onUpdate: s => setCur(Math.min(N - 1, Math.floor(s.progress * N * .999))) });
-    }
+    };
+    if (!motion) { tabbed(); return; }
+    walkMM = gsap.matchMedia();
+    walkMM.add('(max-width:900px)', tabbed);
+    walkMM.add('(min-width:901px)', pinned);
   }
   const sceneFx = [
     (tl, sc, at) => { // profile: cycle platforms + level
@@ -498,32 +554,32 @@
   function boot() {
     const el = $('#boot');
     let seen = false; try { seen = sessionStorage.getItem('az.booted'); } catch {}
-    if (!el || !hasG || reduce || seen) { el?.remove(); startPage(); return; }
+    if (!el || !motion || seen) { el?.remove(); begin(); return; }
     try { sessionStorage.setItem('az.booted', 1); } catch {}
     lenis?.stop();
-    const title = $('.boot-title', el), log = $('.boot-log', el), full = 'AZ.ARMORY';
-    const glyph = '!<>-_\\/[]{}—=+*^?#AZ0123456789';
-    const lines = ['mounting /void', 'loading azware.codex', 'opticore: standby', 'linking discord · youtube · instagram', 'ready'];
     let done = false;
     const finish = () => {
-      if (done) return; done = true;
+      if (done) return; done = true; tl.pause();
       gsap.timeline({ onComplete: () => { el.remove(); lenis?.start(); } })
-        .to('.boot-in', { opacity: 0, scale: .9, duration: .4, ease: 'power2.in' })
+        .to('.boot-in', { opacity: 0, duration: .3, ease: 'power2.in' })
         .set('.boot-shutter', { display: 'block' })
         .to(el, { backgroundColor: 'transparent', duration: .01 })
         .to('.boot-shutter.t', { yPercent: -100, duration: .9, ease: 'expo.inOut' }, '+=.05')
         .to('.boot-shutter.b', { yPercent: 100, duration: .9, ease: 'expo.inOut' }, '<')
-        .add(startPage, '-=.55');
+        .add(begin, '-=.55');
     };
     $('.boot-skip', el).addEventListener('click', finish);
-    const tl = gsap.timeline({ onComplete: finish });
-    tl.to('.boot-sigil', { opacity: 1, scale: 1, duration: .8, ease: 'expo.out' })
-      .to({}, { duration: 1.1, onUpdate() {
-        const p = this.progress(), n = Math.floor(p * full.length);
-        title.textContent = full.slice(0, n) + [...Array(full.length - n)].map(() => glyph[Math.random() * glyph.length | 0]).join('');
-      }, onComplete: () => title.textContent = full }, '-=.3')
-      .to('.boot-bar i', { scaleX: 1, duration: 1.5, ease: 'power2.inOut', onUpdate() { log.textContent = '> ' + lines[Math.min(lines.length - 1, Math.floor(this.progress() * lines.length))]; } }, '<')
-      .to({}, { duration: .25 });
+    const tl = gsap.timeline({ onComplete: finish })
+      .to('.boot-sigil', { opacity: 1, scale: 1, duration: .7, ease: 'expo.out' })
+      .from('.boot-title span', { yPercent: 105, duration: .8, ease: 'expo.out' }, '-=.45')
+      .from('.boot-by', { opacity: 0, duration: .5 }, '-=.45')
+      .to('.boot-bar i', { scaleX: 1, duration: 1.1, ease: 'power2.inOut' }, '-=.7')
+      .to({}, { duration: .15 });
+  }
+  function begin() { // first page of the visit; a link straight to #section must land there even though pinning adds height
+    startPage();
+    const how = performance.getEntriesByType?.('navigation')[0]?.type;
+    if (location.hash && how !== 'reload' && how !== 'back_forward') settle(() => {}, 0, location.hash);
   }
 
   /* =========================================================
@@ -560,10 +616,44 @@
     try { sessionStorage.setItem('az.opt.' + key + '.' + plat, v); } catch {}
     sfx('toggle'); platHooks.forEach(fn => fn());
   }
+  function choose(key, plat, opt) { // from a link, no sound of its own
+    try { sessionStorage.setItem('az.plat.' + key, plat); if (opt) sessionStorage.setItem('az.opt.' + key + '.' + plat, opt); } catch {}
+    platHooks.forEach(fn => fn());
+  }
+
+  /* ---------- pickers: tabs and radio groups with a frame that glides to the choice ----------
+     The edge in front leaves first and the back edge catches up. The buttons are built once and then
+     only updated, so keyboard focus stays where it is. Arrow keys move the choice. */
+  function picker(el, role, items, cur, pick) {
+    const attr = role === 'tab' ? 'aria-selected' : 'aria-checked', sig = items.map(i => i[0]).join();
+    el._pick = pick;
+    if (el.dataset.sig !== sig) {
+      el.dataset.sig = sig;
+      el.innerHTML = '<span class="pill" aria-hidden="true"></span>' + items.map(([k, html]) => `<button type="button" role="${role}" data-k="${esc(k)}">${html}</button>`).join('');
+      $$('button', el).forEach(b => b.addEventListener('click', () => el._pick(b.dataset.k)));
+      el.onkeydown = e => {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], bs = $$('button', el), i = bs.indexOf(document.activeElement);
+        if (!d || i < 0) return;
+        e.preventDefault(); const b = bs[(i + d + bs.length) % bs.length]; b.focus(); el._pick(b.dataset.k);
+      };
+      pillBox?.observe(el);
+    }
+    $$('button', el).forEach(b => { const on = b.dataset.k === cur; b.classList.toggle('on', on); b.setAttribute(attr, on); b.tabIndex = on ? 0 : -1; });
+    glide(el);
+  }
+  let pillBox = null;
+  function glide(el) {
+    const b = $('button.on', el), pill = $('.pill', el); if (!b || !pill || !el.clientWidth) return;
+    const at = { left: b.offsetLeft, right: el.clientWidth - b.offsetLeft - b.offsetWidth, top: b.offsetTop, bottom: el.clientHeight - b.offsetTop - b.offsetHeight, w: el.clientWidth }, was = el._pill;
+    if (was && Object.keys(at).every(k => at[k] === was[k])) return;
+    const moved = was && was.w === at.w && at.left !== was.left; // a resize just follows, only a new choice glides
+    pill.className = 'pill' + (moved ? (at.left > was.left ? ' go fwd' : ' go back') : '');
+    ['left', 'right', 'top', 'bottom'].forEach(k => pill.style[k] = at[k] + 'px');
+    el._pill = at;
+  }
   function setPlat(key, v) {
     if (getPlat(key) === v) return;
-    try { sessionStorage.setItem('az.plat.' + key, v); } catch {}
-    sfx('toggle'); platHooks.forEach(fn => fn());
+    choose(key, v); sfx('toggle');
   }
   function renderVideo(box) {
     const key = box.dataset.video, p = AZ.products[key] || {}, P = platsOf(key), plat = P ? getPlat(key) : null;
@@ -584,16 +674,14 @@
   }
   function renderTabs(el) {
     const key = el.dataset.ptabs, P = platsOf(key); if (!P) { el.remove(); return; }
-    const cur = getPlat(key);
-    el.innerHTML = Object.entries(P).map(([k, v]) => `<button role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}" data-k="${k}">
-      ${ICON[k] || ''}<span>${esc(v.label)}</span>${v.status === 'soon' ? '<em>soon</em>' : ''}</button>`).join('');
-    $$('button', el).forEach(b => b.addEventListener('click', () => setPlat(key, b.dataset.k)));
+    picker(el, 'tab', Object.entries(P).map(([k, v]) => [k, `${ICON[k] || ''}<span>${esc(v.label)}</span>${v.status === 'soon' ? '<em>soon</em>' : ''}`]), getPlat(key), k => setPlat(key, k));
   }
   function renderVers(el) {
     const key = el.dataset.vers, p = AZ.products[key] || {}, P = platsOf(key); if (!P) return;
     const cur = getPlat(key);
+    if (el.children.length) { $$('.ver', el).forEach(c => c.classList.toggle('on', c.dataset.k === cur)); return; }
     el.innerHTML = Object.entries(P).map(([k, v]) => {
-      const live = v.status !== 'soon' && v.download;
+      const live = isLive(v);
       const meta = live ? [v.version && 'v' + v.version, v.size, v.format].filter(Boolean).join(' · ') : 'In development';
       return `<article class="ver ${k === cur ? 'on' : ''} ${live ? '' : 'soon'}" data-k="${k}">
         <div class="ver-top"><div class="ver-ic">${ICON[k] || ''}</div>${tag({ status: live ? 'live' : 'soon', version: v.version })}</div>
@@ -601,14 +689,12 @@
         <p class="ver-sys">${esc(v.system || '')}</p>
         <ul>${(v.perks || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
         <div class="ver-foot"><span class="mono">${esc(meta)}</span>
-          ${live ? `<a href="#get" class="btn btn-red btn-sm" data-pick="${k}">Get ${esc(v.label)} version <span class="ar">↓</span></a>`
+          ${live ? `<a href="#get" class="btn btn-red btn-sm">Get ${esc(v.label)} version <span class="ar">↓</span></a>`
                  : `<a href="${esc(AZ.links.discord)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Get notified</a>`}</div>
       </article>`;
     }).join('');
     $$('.ver', el).forEach(card => card.addEventListener('click', e => {
-      if (e.target.closest('a[target]')) return;
-      setPlat(key, card.dataset.k);
-      if (e.target.closest('[data-pick]')) { e.preventDefault(); const t = $('#get'); lenis ? lenis.scrollTo(t, { offset: -70, duration: 1.2 }) : t.scrollIntoView({ behavior: 'smooth' }); }
+      if (!e.target.closest('a[target]')) setPlat(key, card.dataset.k); // the button's #get link scrolls by itself
     }));
   }
 
@@ -638,19 +724,13 @@
     const drawOpt = () => {
       if (!optBox) return;
       const k = P ? getPlat(key) : null, base = P ? P[k] : prod, O = base.options;
-      if (!O) { optBox.innerHTML = ''; return; }
-      const o = getOpt(key, k, base);
-      optBox.innerHTML = Object.entries(O).map(([ok, v]) => `<button type="button" role="radio" aria-checked="${ok === o}" class="${ok === o ? 'on' : ''}" data-o="${ok}">
-        <span><b>${esc(v.label)}</b><small>${esc(v.sub || '')}</small></span></button>`).join('');
-      $$('button', optBox).forEach(b => b.addEventListener('click', () => setOpt(key, k, b.dataset.o)));
+      optBox.hidden = !O; if (!O) return;
+      picker(optBox, 'radio', Object.entries(O).map(([ok, v]) => [ok, `<span><b>${esc(v.label)}</b><small>${esc(v.sub || '')}</small></span>`]), getOpt(key, k, base), ok => setOpt(key, k, ok));
     };
     const drawPick = () => {
       if (!pick) return;
       if (!P) { pick.remove(); return; }
-      const k = getPlat(key);
-      pick.innerHTML = Object.entries(P).map(([pk, v]) => `<button type="button" role="radio" aria-checked="${pk === k}" class="${pk === k ? 'on' : ''}" data-k="${pk}">
-        ${ICON[pk] || ''}<span><b>${esc(v.label)}</b><small>${v.status === 'soon' || !v.download ? 'Coming soon' : esc(v.system || '')}</small></span></button>`).join('');
-      $$('button', pick).forEach(b => b.addEventListener('click', () => setPlat(key, b.dataset.k)));
+      picker(pick, 'radio', Object.entries(P).map(([k, v]) => [k, `${ICON[k] || ''}<span><b>${esc(v.label)}</b><small>${isLive(v) ? esc(v.system || '') : 'Coming soon'}</small></span>`]), getPlat(key), k => setPlat(key, k));
     };
     const render = () => {
       drawPick(); drawOpt();
@@ -733,15 +813,17 @@
     // returning from the Discord verification worker
     const q = new URLSearchParams(location.search);
     if (q.get('dl') && worker) {
-      const t = q.get('dl'); history.replaceState({ az: 1 }, '', location.pathname + '#get');
-      setTimeout(() => { $('#get')?.scrollIntoView(); unlock(() => location.href = `${worker}/download?t=${encodeURIComponent(t)}`); }, 600);
+      const t = q.get('dl'); history.replaceState(history.state, '', location.pathname + '#get'); // the page then scrolls to the gate
+      setTimeout(() => unlock(() => location.href = `${worker}/download?t=${encodeURIComponent(t)}`), 900);
     } else if (q.get('gate')) {
-      const e = q.get('gate'); history.replaceState({ az: 1 }, '', location.pathname + '#get');
+      const e = q.get('gate'); history.replaceState(history.state, '', location.pathname + '#get');
+      if (e === 'notmember') { S.dc = false; store.set('az.gate', S); }
+      if (e === 'badpass') { PW = ''; try { sessionStorage.removeItem('az.pw'); } catch {} if (pwStep) { const i = $('.pwin', pwStep), b = $('.pwbtn', pwStep); i.value = ''; i.disabled = b.disabled = false; b.textContent = 'Unlock'; } }
+      render(); // first, because it resets the message
       msg.classList.add('err'); setTimeout(() => sfx('error'), 900);
-      msg.textContent = e === 'notmember' ? "You're not in the Discord server yet. Join it, then press verify again." : 'Discord verification was cancelled or failed. Try again.';
-      if (e === 'notmember') { S.dc = false; store.set('az.gate', S); render(); }
-      if (e === 'badpass') { msg.textContent = 'That password is wrong. Check the Azware video and try again (it is case-sensitive).'; PW = ''; try { sessionStorage.removeItem('az.pw'); } catch {} render(); }
-      setTimeout(() => $('#get')?.scrollIntoView(), 400);
+      msg.textContent = e === 'notmember' ? "You're not in the Discord server yet. Join it, then press verify again."
+        : e === 'badpass' ? 'That password is wrong. Check the Azware video and try again (it is case-sensitive).'
+        : 'Discord verification was cancelled or failed. Try again.';
     }
   }
   function pop(el) { if (hasG) gsap.fromTo(el, { scale: .97 }, { scale: 1, duration: .6, ease: 'back.out(3)' }); }

@@ -49,7 +49,7 @@
   }
   // on phones the address bar hiding fires resize constantly while scrolling; only rebuild on real width changes
   let lastW = innerWidth;
-  addEventListener('resize', () => { if (LITE && innerWidth === lastW) return; lastW = innerWidth; size(); });
+  addEventListener('resize', () => { if (LITE && innerWidth === lastW) return; lastW = innerWidth; size(); if (reduce) requestAnimationFrame(frame); });
   addEventListener('pointermove', e => { mouse.tx = e.clientX / innerWidth; mouse.ty = e.clientY / innerHeight; }, { passive: true });
   let lastScroll = 0;
   addEventListener('scroll', () => { spin += (scrollY - lastY) * .00035; lastY = scrollY; lastScroll = performance.now(); }, { passive: true });
@@ -75,7 +75,7 @@
 
   function frame(now) {
     // lite: cap at ~30fps (motion speed stays the same because everything scales by dt)
-    if (LITE && (now - last < 31 || now - lastScroll < 180)) { if (!reduce) requestAnimationFrame(frame); return; } // phones: freeze while scrolling, ~30fps otherwise
+    if (LITE && !reduce && (now - last < 31 || now - lastScroll < 180)) { requestAnimationFrame(frame); return; } // phones: freeze while scrolling, ~30fps otherwise
     const dt = Math.min(now - last, 66) / 16.67; last = now;
     mouse.x += (mouse.tx - mouse.x) * .04; mouse.y += (mouse.ty - mouse.y) * .04;
     spin *= .94;
