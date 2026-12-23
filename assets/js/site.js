@@ -336,7 +336,7 @@
         <div class="sp-frow"><img src="${esc(latest.icon)}" alt=""><div><b>${esc(latest.name)}</b><small>${esc(latest.category)}</small></div>${tag(latest)}</div>
       </a>
       <div class="sp-list">
-        <div class="sp-head"><span class="mono">All products · ${all.length}</span><a href="index.html#products" class="mono">View catalogue →</a></div>
+        <div class="sp-head"><span>All products (${all.length})</span><a href="index.html#products">View catalogue →</a></div>
         <div class="sp-items">${all.map(p => {
           const inner = `<img src="${esc(p.icon)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(p.tagline)}</small></div>${tag(p)}`;
           if (!p.platforms) return `<a class="sp-item ${p.page === here ? 'cur' : ''}" href="${esc(p.page)}">${inner}</a>`;
@@ -660,8 +660,9 @@
     const item = P ? P[plat] : p, label = P ? `${p.name} ${item.label}` : p.name, id = (item.videoId || '').trim();
     if (box.dataset.shown === (id || 'none') + plat) return; // already showing this
     box.dataset.shown = (id || 'none') + plat;
+    box.classList.toggle('is-soon', !id);
     if (!id) {
-      box.innerHTML = `<div class="rec mono"><i></i>REC</div><div class="soon-v"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div>
+      box.innerHTML = `<div class="soon-v"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div>
         <h3>${esc(label)} video dropping soon.</h3><p>It plays right here the moment it's live. Subscribe so you catch it first.</p>
         <a href="${esc(AZ.links.subscribe)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Subscribe on YouTube</a></div>`;
       return;
@@ -688,7 +689,7 @@
         <h3>${esc(p.name)} <span>${esc(v.label)}</span></h3>
         <p class="ver-sys">${esc(v.system || '')}</p>
         <ul>${(v.perks || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-        <div class="ver-foot"><span class="mono">${esc(meta)}</span>
+        <div class="ver-foot"><span>${esc(meta)}</span>
           ${live ? `<a href="#get" class="btn btn-red btn-sm">Get ${esc(v.label)} version <span class="ar">↓</span></a>`
                  : `<a href="${esc(AZ.links.discord)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Get notified</a>`}</div>
       </article>`;
@@ -730,7 +731,7 @@
     const drawPick = () => {
       if (!pick) return;
       if (!P) { pick.remove(); return; }
-      picker(pick, 'radio', Object.entries(P).map(([k, v]) => [k, `${ICON[k] || ''}<span><b>${esc(v.label)}</b><small>${isLive(v) ? esc(v.system || '') : 'Coming soon'}</small></span>`]), getPlat(key), k => setPlat(key, k));
+      picker(pick, 'radio', Object.entries(P).map(([k, v]) => [k, `${ICON[k] || ''}<span><b>${esc(v.label)}</b><small>${isLive(v) ? esc(v.short || v.system || '') : 'Coming soon'}</small></span>`]), getPlat(key), k => setPlat(key, k));
     };
     const render = () => {
       drawPick(); drawOpt();
@@ -738,7 +739,11 @@
       const n = steps(), left = T - n;
       ringFg.style.strokeDashoffset = C * (1 - n / T);
       $('.ring .mid b', g).textContent = n + '/' + T;
-      if (pwStep) pwStep.classList.toggle('done', !!PW);
+      if (pwStep) {
+        pwStep.classList.toggle('done', !!PW);
+        const vid = (P ? P[getPlat(key)] : prod).videoId; // until the video has an id in config.js, say so instead of sending people looking
+        $('.pwnote', pwStep).textContent = vid ? `It's in the ${prod.name} video. Case-sensitive.` : `It comes with the ${prod.name} video, which drops soon. Case-sensitive.`;
+      }
       ['dc', 'yt', 'ig'].forEach(k => $(`.gstep.${k}`, g).classList.toggle('done', !!S[k]));
       msg.classList.remove('err');
       if (!dl) { // this version isn't released yet: the steps still work, the download says it's coming
