@@ -127,7 +127,7 @@
     ctl = new AbortController();
     const sig = ctl.signal;
 
-    renderCatalog(); storeMenu();
+    renderCatalog(); renderBoard(); bindStatus(); storeMenu();
     $$('[data-link]').forEach(a => { const u = AZ.links[a.dataset.link]; if (u) { a.href = u; a.target = '_blank'; a.rel = 'noopener'; } });
     $$('[data-year]').forEach(e => e.textContent = new Date().getFullYear());
 
@@ -162,30 +162,6 @@
         el.style.transform = `perspective(1200px) rotateY(${(px - .5) * m}deg) rotateX(${(.5 - py) * m}deg)`;
       });
       el.addEventListener('pointerleave', () => { el.style.transition = 'transform .9s cubic-bezier(.16,1,.3,1)'; el.style.transform = ''; setTimeout(() => el.style.transition = '', 900); });
-    });
-
-    /* lens tickers: dim words outside, bright inside the centre lens */
-    $$('.marquee').forEach(mq => {
-      const base = $('.track', mq);
-      base.innerHTML += base.innerHTML; base.classList.add('base');
-      const baseWrap = document.createElement('div'); baseWrap.className = 'lens-base'; base.before(baseWrap); baseWrap.append(base);
-      const fillWrap = document.createElement('div'); fillWrap.className = 'lens-fill';
-      const fill = base.cloneNode(true); fill.classList.remove('base'); fillWrap.append(fill);
-      const hud = document.createElement('div'); hud.className = 'lens-hud'; hud.innerHTML = '<b>AZ.ARMORY</b><span class="lens-scan"></span>';
-      mq.append(fillWrap, hud);
-      const dir = mq.dataset.dir === 'r' ? 1 : -1;
-      let x = 0, boost = 0, skew = 0, last = scrollY;
-      on(window, 'scroll', () => { const d = scrollY - last; boost += Math.abs(d) * .06; skew += d * .04; last = scrollY; }, { passive: true });
-      let vis = true; new IntersectionObserver(en => vis = en[0].isIntersecting).observe(mq); // idle while off-screen
-      (function loop() {
-        if (sig.aborted) return;
-        if (!vis) { requestAnimationFrame(loop); return; }
-        boost *= .92; skew *= .88; const w = base.scrollWidth / 2;
-        x += dir * (.7 + Math.min(boost, 14)) * (reduce ? 0 : 1);
-        if (x <= -w) x += w; if (x >= 0 && dir > 0) x -= w;
-        const t = `translate3d(${x}px,0,0) skewX(${Math.max(-12, Math.min(12, skew))}deg)`;
-        base.style.transform = t; fill.style.transform = t; requestAnimationFrame(loop);
-      })();
     });
 
     /* Discord live member count */
@@ -232,6 +208,47 @@
   const list = () => Object.entries(AZ.products || {}).map(([id, p]) => ({ id, ...p }));
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const tag = p => { const [t, cls] = STATUS[p.status] || STATUS.live; return `<span class="tag ${cls}"><span class="dot"></span>${t}${p.status === 'live' && p.version ? ' · v' + esc(p.version) : ''}</span>`; };
+
+  /* status text written in the pages is only a fallback: these fill it in from config.js
+     data-state-of="azware"      the product's status tag (data-with="platforms" adds PC + Mobile, data-pre="..." adds words while it is not out)
+     data-plats-of="azware"      "PC + Mobile", only the versions that are live
+     data-tally="products|live"  a counter
+     data-cfg="azware.version"   any single value */
+  const isLive = v => v.status !== 'soon' && !!v.download;
+  const livePlats = p => Object.values(p.platforms || {}).filter(isLive).map(v => v.label).join(' + ');
+  function releases() { // one row per download: a product, its versions, and the options inside a version
+    return list().flatMap(p => !p.platforms ? [{ ...p, name: p.name, live: isLive(p) }]
+      : Object.entries(p.platforms).flatMap(([plat, v]) => !v.options ? [{ ...v, id: p.id, page: p.page, icon: p.icon, plat, name: `${p.name} ${v.label}`, live: isLive(v) }]
+        : Object.entries(v.options).map(([opt, o]) => ({ ...v, ...o, id: p.id, page: p.page, icon: p.icon, plat, opt, name: `${p.name} ${o.label}`, live: isLive(v) }))));
+  }
+  function bindStatus() {
+    $$('[data-state-of]').forEach(el => {
+      const p = AZ.products[el.dataset.stateOf]; if (!p) return;
+      const [t, cls] = STATUS[p.status] || STATUS.live, soon = p.status === 'soon';
+      el.classList.toggle('soon', cls === 'soon');
+      el.innerHTML = '<span class="dot"></span>' + esc([soon && el.dataset.pre, t, el.dataset.with === 'platforms' && livePlats(p)].filter(Boolean).join(' · '));
+    });
+    $$('[data-plats-of]').forEach(el => { const s = livePlats(AZ.products[el.dataset.platsOf] || {}); if (s) el.textContent = s; });
+    $$('[data-tally]').forEach(el => { el.dataset.count = el.dataset.tally === 'live' ? releases().filter(r => r.live).length : list().length; });
+    $$('[data-cfg]').forEach(el => { const v = el.dataset.cfg.split('.').reduce((o, k) => o && o[k], AZ.products); if (v) el.textContent = v; });
+  }
+
+  /* ---------- release status table (home) ---------- */
+  function renderBoard() {
+    const box = $('[data-board]'); if (!box) return;
+    const rows = releases(), live = rows.filter(r => r.live).length, soon = rows.length - live;
+    const fmt = f => f && f.length < 4 ? f.toUpperCase() : f;
+    box.innerHTML = `<div class="board-top"><h3 id="board-t">Release status</h3><p>${[live && live + ' live', soon && soon + ' coming soon'].filter(Boolean).join(', ')}</p></div>
+      <table aria-labelledby="board-t"><thead><tr><th>Release</th><th>Runs on</th><th>Version</th><th>Download</th><th>Status</th><th><span class="sr">Link</span></th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <th scope="row"><img src="${esc(r.icon)}" alt="">${esc(r.name)}</th>
+        <td class="c-sys">${esc((r.system || '').split(' · ')[0])}</td>
+        <td class="c-ver">${r.live && r.version ? 'v' + esc(r.version) : 'In development'}</td>
+        <td class="c-dl">${r.live ? esc([r.size, fmt(r.format)].filter(Boolean).join(' ')) : 'Not out yet'}</td>
+        <td class="c-st">${tag({ status: r.live ? 'live' : 'soon' })}</td>
+        <td class="c-go"><a class="lnk" href="${esc(r.page)}${r.live ? '#get' : ''}"${r.plat ? ` data-pk="${esc(r.id)}" data-plat="${esc(r.plat)}"` : ''}${r.opt ? ` data-opt="${esc(r.opt)}"` : ''} aria-label="${r.live ? 'Get' : 'Preview'} ${esc(r.name)}">${r.live ? 'Get' : 'Preview'} <span aria-hidden="true">→</span></a></td>
+      </tr>`).join('')}</tbody></table>`;
+  }
 
   function renderCatalog() {
     const box = $('[data-catalog]'); if (!box) return;
@@ -741,20 +758,16 @@
     })();
   }
 
-  /* ---------- OptiCore terminal teaser ---------- */
+  /* ---------- OptiCore example scan: types out once, then stays ---------- */
   function terminal() {
-    const pre = $('#term'); if (!pre) return;
-    const sig = ctl.signal;
-    const L = [['> opticore --scan', ''], ['  probing CPU scheduler ........', 'ok'], ['  power plan .................... balanced', 'w'], ['  background apps ............... 23 found', 'w'], ['  GPU driver state .............', 'ok'], ['  roblox client flags ...........', 'ok'], ['  network latency profile .......', 'r'], ['', ''], ['  > 3 issues · fixes ready', 'ok'], ['  > release: COMING SOON', 'r']];
-    let i = 0;
-    const tick = () => {
-      if (sig.aborted) return;
-      if (i >= L.length) { setTimeout(() => { pre.innerHTML = ''; i = 0; tick(); }, 3200); return; }
-      const [t, s] = L[i++], tagTxt = s === 'ok' ? ' <span class="ok">[ OK ]</span>' : s === 'w' ? ' <span class="w">[ !! ]</span>' : s === 'r' ? ' <span class="r">[ FIX ]</span>' : '';
-      pre.innerHTML += (t.startsWith('  >') ? `<span class="${s}">${t}</span>` : t + tagTxt) + '\n';
-      setTimeout(tick, 260 + Math.random() * 320);
-    };
-    tick();
+    const box = $('#term'); if (!box) return;
+    const sig = ctl.signal, W = { ok: 'OK', w: 'CHECK', r: 'FIX' };
+    const L = [['CPU scheduler', 'ok'], ['Power plan: balanced', 'w'], ['Background apps: 23 running', 'w'], ['GPU driver', 'ok'], ['Roblox client settings', 'ok'], ['Network latency profile', 'r']];
+    box.innerHTML = '<p class="cmd">&gt; opticore --scan</p>' + L.map(([t, s]) => `<p><span>${t}</span><i></i><b class="${s}">${W[s]}</b></p>`).join('')
+      + `<p class="sum">${L.filter(l => l[1] !== 'ok').length} things to fix, each one your choice.</p>`;
+    if (reduce) return;
+    const rows = $$('p', box); rows.forEach(r => r.classList.add('wait'));
+    rows.forEach((r, i) => setTimeout(() => { if (!sig.aborted) r.classList.remove('wait'); }, 900 + i * 320));
   }
 
   initPage(); boot();

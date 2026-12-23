@@ -15,7 +15,7 @@
 <link rel="icon" href="assets/img/azware-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=202610181210">
+<link rel="stylesheet" href="assets/css/site.css?v=202612241000">
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas><div class="grid-overlay"></div><div class="vignette"></div><div class="grain"></div>
@@ -48,7 +48,7 @@
         </div>
         <div class="chips" data-hero-fade>
           <span class="chip"><b>12</b> daily quests</span>
-          <span class="chip"><b>PC</b> + Mobile</span>
+          <span class="chip" data-plats-of="azware">PC + Mobile</span>
           <span class="chip"><b>7</b>-round PSA</span>
           <span class="chip">No account</span>
         </div>
@@ -61,7 +61,44 @@
     <div class="scroll-cue mono"><span>Scroll</span><i></i></div>
   </section>
 
-  <div class="marquee"><div class="track"><span>Flicking</span><span>Target switching</span><span>Tracking</span><span>PSA sensitivity</span><span>Aimlabs</span><span>KovaaK's</span><span>Mobile drills</span></div></div>
+  <!-- WHAT YOU TRAIN: scenario names are the ones Azware really assigns -->
+  <section class="drills" aria-labelledby="drills-t">
+    <div class="wrap">
+      <div class="drills-top">
+        <h2 id="drills-t" class="h-md">What you train</h2>
+        <p>Real scenarios from Aimlabs and KovaaK's, or built-in drills if you play on mobile.</p>
+      </div>
+      <div class="drill-grid">
+        <article class="drill">
+          <h3>Flicking</h3>
+          <p>Snap to the target, then stop on it.</p>
+          <dl>
+            <dt>Aimlabs</dt><dd>Adjustshot, Blinkshot, Popshot</dd>
+            <dt>KovaaK's</dt><dd>Pasu Rasp, Bounceshot, 1w6ts Rasp, Multiclick 120</dd>
+            <dt>Mobile</dt><dd>Flick drill in three target sizes</dd>
+          </dl>
+        </article>
+        <article class="drill sw">
+          <h3>Target switching</h3>
+          <p>Finish one enemy, move to the next.</p>
+          <dl>
+            <dt>Aimlabs</dt><dd>Smoothswitch, Controlswitch, Bounce House Switch</dd>
+            <dt>KovaaK's</dt><dd>skyTS, psalmTS, bounceTS, DotTS, FlyTS, EddieTS</dd>
+            <dt>Mobile</dt><dd>Switching drill in three target sizes</dd>
+          </dl>
+        </article>
+        <article class="drill tr">
+          <h3>Tracking</h3>
+          <p>Stay on someone who won't stand still.</p>
+          <dl>
+            <dt>Aimlabs</dt><dd>Bouncesphere, Multi Range, Skytrack, Arena Nade Jump, Docks Nade Slide</dd>
+            <dt>KovaaK's</dt><dd>Smoothbot, Controlsphere, PreciseOrb, Rivals Close Range</dd>
+            <dt>Mobile</dt><dd>Tracking drill in three target sizes</dd>
+          </dl>
+        </article>
+      </div>
+    </div>
+  </section>
 
   <!-- VIDEO -->
   <section class="sec">
@@ -173,7 +210,7 @@
         <div class="col yes reveal"><h4>It is</h4><ul>
           <li><span><b>An aim trainer / planner.</b> It builds your routine; you play it in Aimlabs, KovaaK's or the built-in trainer.</span></li>
           <li><span><b>Built on real scenarios</b>, including Aimlabs' official Roblox Rivals Aim Basics Routine.</span></li>
-          <li><span><b>Private.</b> No account and no tracking. Progress lives in your own browser.</span></li>
+          <li><span><b>Private.</b> No account and no tracking. Progress stays on your own device.</span></li>
           <li><span><b>Free.</b> No ads, no premium tier.</span></li>
         </ul></div>
         <div class="col no reveal"><h4>It isn't</h4><ul>
@@ -251,7 +288,7 @@
             <div class="gate-final">
               <div class="gplat" data-gplat role="radiogroup" aria-label="Version to download"></div>
               <div class="gplat gopt" data-gopt role="radiogroup" aria-label="Mobile download"></div>
-              <button class="btn btn-red" disabled><span class="lbl">Complete 3 more steps</span> <span class="ar">↓</span></button>
+              <button class="btn btn-red" disabled><span class="lbl">Complete 4 more steps</span> <span class="ar">↓</span></button>
               <p class="gate-msg"></p>
             </div>
           </div>
@@ -268,10 +305,10 @@
         <div class="qa"><button>Is Azware a cheat? <span class="pm"></span></button><div class="ans"><p>No. It never touches Roblox. It's a training planner: it tells you which scenarios to play in Aimlabs, KovaaK's or its own browser trainer.</p></div></div>
         <div class="qa"><button>Windows says "Windows protected your PC". Is it safe? <span class="pm"></span></button><div class="ans"><p>That SmartScreen message shows for any new app from a small creator that isn't code-signed. Click <b>More info → Run anyway</b>. Azware.exe is a small window that shows the Azware page (the same one you see in the <a href="app/azware/index.html" target="_blank" rel="noopener" class="red">demo</a>), using Microsoft's WebView2, which comes with Windows 10 and 11.</p></div></div>
         <div class="qa"><button>Do I need Aimlabs or KovaaK's? <span class="pm"></span></button><div class="ans"><p>No. Pick Mobile and Azware uses its built-in drills: flicking, switching and tracking at three target sizes.</p></div></div>
-        <div class="qa"><button>Is there a phone version? <span class="pm"></span></button><div class="ans"><p>Yes. Pick <b>Mobile</b> in the download box below, then your phone. <b>Android</b> gets the Azware app (APK): landscape and full screen, best for the trainer. <b>iPhone</b> gets the web app: unlock it on your iPhone, then tap Share and Add to Home Screen. Both work offline.</p></div></div>
-        <div class="qa"><button>What do I need for the PC version? <span class="pm"></span></button><div class="ans"><p>Windows 10 or 11 (64-bit) and Microsoft WebView2, which is built into Windows 11. On Windows 10, if it's missing, Azware tells you and opens the free download page. It's a 1.1 MB download. Mac isn't supported yet.</p></div></div>
+        <div class="qa"><button>Is there a phone version? <span class="pm"></span></button><div class="ans"><p>Yes. Pick <b>Mobile</b> in the download box above, then your phone. <b>Android</b> gets the Azware app (APK): landscape and full screen, best for the trainer. <b>iPhone</b> gets the web app: unlock it on your iPhone, then tap Share and Add to Home Screen. Both work offline.</p></div></div>
+        <div class="qa"><button>What do I need for the PC version? <span class="pm"></span></button><div class="ans"><p>Windows 10 or 11 (64-bit) and Microsoft WebView2, which is built into Windows 11. On Windows 10, if it's missing, Azware tells you and opens the free download page. It's a <span data-cfg="azware.platforms.pc.size">1.1 MB</span> download. Mac isn't supported yet.</p></div></div>
         <div class="qa"><button>How do I uninstall it? <span class="pm"></span></button><div class="ans"><p>Run <code>Uninstall Azware.cmd</code> in the Azware folder. It removes the shortcuts and asks whether to delete your saved progress. Then delete the folder.</p></div></div>
-        <div class="qa"><button>Does it save my progress? <span class="pm"></span></button><div class="ans"><p>Yes, on your own device only, in your browser's storage. Clearing site data or switching devices resets it.</p></div></div>
+        <div class="qa"><button>Does it save my progress? <span class="pm"></span></button><div class="ans"><p>Yes, on your own device only. Switching devices, or clearing the site data in the web version, starts you fresh.</p></div></div>
         <div class="qa"><button>Why is my routine different from my friend's? <span class="pm"></span></button><div class="ans"><p>Different platform, level, weapons or sliders. The same inputs on the same date always give the same routine, and it rotates daily.</p></div></div>
       </div>
     </div>
@@ -296,9 +333,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
-<script src="assets/js/config.js?v=202610181210"></script>
-<script src="assets/js/bg.js?v=202610181210"></script>
-<script src="assets/js/sound.js?v=202610181210"></script>
-<script src="assets/js/site.js?v=202610181210"></script>
+<script src="assets/js/config.js?v=202612241000"></script>
+<script src="assets/js/bg.js?v=202612241000"></script>
+<script src="assets/js/sound.js?v=202612241000"></script>
+<script src="assets/js/site.js?v=202612241000"></script>
 </body>
 </html>

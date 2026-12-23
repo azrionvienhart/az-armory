@@ -1,8 +1,10 @@
 /* =========================================================
    Az.Armory config — the ONLY file you edit to change links,
    videos, downloads, or add a new product.
-   The Store menu, the home catalogue and the unlock gate all
-   read from `products` below. Order = display order.
+   The Store menu, the home catalogue, the release status table, every
+   "Live / Coming soon" tag and the unlock gate all read from `products`
+   below, so changing a status here changes it everywhere.
+   Order = display order.
    ========================================================= */
 window.AZ = {
   links: {
@@ -59,10 +61,12 @@ window.AZ = {
           }
         }
       }
-    },    opticore: {
+    },
+    opticore: {
       name: 'OptiCore',
       status: 'soon',
       category: 'PC optimizer',
+      system: 'Windows',
       tagline: "Scans your Windows PC for what's holding Roblox Rivals back, then fixes it in one click.",
       icon: 'assets/img/opticore-icon.png',
       art: 'assets/img/opticore-scan.png',

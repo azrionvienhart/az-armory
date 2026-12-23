@@ -35,7 +35,7 @@ In `assets/js/config.js` set `videoId` for the product, e.g. for `https://www.yo
 The player is click-to-play, so every play is a real, monetizable view.
 
 ## Add a new product
-1. Add an entry to `products` in `assets/js/config.js` (name, status, category, tagline, icon, art, page, features, videoId, download). The Store menu and the home catalogue update automatically; filter chips appear past 4 products.
+1. Add an entry to `products` in `assets/js/config.js` (name, status, category, tagline, icon, art, page, features, videoId, download). The Store menu, the home catalogue, the release status table and every "Live / Coming soon" tag update automatically; filter chips appear past 4 products.
 2. Set `latest` in config.js to show it as the Store menu's big "Latest drop" card.
 3. Copy `azware.html` as the template for its page (or `opticore.html` for a coming-soon page) and set `data-product` on the gate.
 4. Add it to `PRODUCTS` in `worker/worker.js` so the Discord-verified download works.
