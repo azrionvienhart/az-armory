@@ -9,10 +9,14 @@
 window.AZ = {
   links: {
     discord:   'https://discord.gg/7NtGVHAx3A',
-    youtube:   'https://www.youtube.com/@7Azrion',
-    subscribe: 'https://www.youtube.com/@7Azrion?sub_confirmation=1',
+    // Permanent channel ID links: they keep working even if the @handle changes.
+    youtube:   'https://www.youtube.com/channel/UC5H9hedKn6sNmsl_kYItl5Q',
+    subscribe: 'https://www.youtube.com/channel/UC5H9hedKn6sNmsl_kYItl5Q?sub_confirmation=1',
     instagram: 'https://www.instagram.com/azrionvienhart'
   },
+
+  // The YouTube @handle shown on the pages. If it changes, change it here only.
+  youtubeHandle: '@Azryfi',
 
   // Cloudflare Worker that verifies Discord membership (see worker/SETUP.md).
   // Leave '' until it's deployed — the gate then runs in honor mode.

@@ -172,6 +172,7 @@
     const box = pillBox; ctl.signal.addEventListener('abort', () => box.disconnect());
 
     renderCatalog(); renderBoard(); bindStatus(); storeMenu();
+    $$('[data-yt-handle]').forEach(e => { if (AZ.youtubeHandle) e.textContent = AZ.youtubeHandle; });
     $$('[data-link]').forEach(a => { const u = AZ.links[a.dataset.link]; if (u) { a.href = u; a.target = '_blank'; a.rel = 'noopener'; } });
     $$('[data-year]').forEach(e => e.textContent = new Date().getFullYear());
 
